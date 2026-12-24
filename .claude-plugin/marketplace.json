@@ -1,0 +1,14 @@
+{
+  "name": "offline-wiki",
+  "owner": { "name": "MomSesImSpcl", "url": "https://github.com/MomSesImSpcl" },
+  "description": "Local wiki for a folder of Markdown files, for people and coding agents.",
+  "plugins": [
+    {
+      "name": "offline-wiki",
+      "source": "./",
+      "description": "Wikipedia-style view of a Markdown folder, and the rules agents follow to read and extend it.",
+      "category": "productivity",
+      "tags": ["wiki", "markdown", "docs", "knowledge"]
+    }
+  ]
+}

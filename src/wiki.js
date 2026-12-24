@@ -1,19 +1,26 @@
 /** Reads a folder of Markdown files: its pages, the links between them, and fuzzy search over them. */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { Marked } from '../vendor/marked/marked.esm.js';
+import { Marked, Renderer } from '../vendor/marked/marked.esm.js';
 import MiniSearch from '../vendor/minisearch/index.js';
 
 const PAGE = /\.(md|markdown)$/i;
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|avif)$/i;
 const FIELD = /^\*\*([^*]+):\*\*\s*(.*)$/;
-const markdown = new Marked();
+export const markdown = new Marked();
+const defaults = new Renderer();
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const urlOf = path => '/' + path.split('/').map(encodeURIComponent).join('/');
 
 /** Text of inline tokens without markup. */
 const plain = tokens => tokens.map(t => t.tokens ? plain(t.tokens) : t.type === 'html' ? '' : t.type === 'br' ? ' ' : t.text ?? '').join('');
+
+/** Id of a heading, made as GitHub does, so links to a section work in both places. */
+export const slugOf = text => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replaceAll(' ', '-');
+
+/** How a title or alias is compared: case and line breaks do not matter. */
+const termKey = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Path a link points to, relative to the wiki folder ("../x" when it leaves it), or null for web links and anchors. */
 export function resolveLink(from, href) {
@@ -32,15 +39,19 @@ function parse(path, text) {
   const first = tokens.slice(tokens.indexOf(heading) + 1).find(t => t.type !== 'space');
   const rows = first?.type === 'paragraph' ? first.text.split('\n').map(line => FIELD.exec(line.trim())) : [];
   const fields = rows.every(Boolean) ? rows.map(([, name, value]) => ({ name, value })) : [];
+  const field = name => fields.find(f => f.name.toLowerCase() === name)?.value ?? '';
   if (fields.length) body = body.filter(t => t !== first);
 
   const lead = body.find(t => t.type === 'paragraph' || t.type === 'heading');
-  const links = new Set();
-  markdown.walkTokens(tokens, t => { if (t.type === 'link') links.add(resolveLink(path, t.href)); });
   return {
-    path, body, fields, links,
+    path, body,
+    size: text.length,
+    fields: fields.filter(f => f.name.toLowerCase() !== 'autolink'),
     title: heading ? plain(heading.tokens) : posix.basename(path).replace(PAGE, ''),
-    summary: lead?.type === 'paragraph' ? plain(lead.tokens) : '',
+    hasTitle: Boolean(heading),
+    aliases: field('aliases').split(',').map(alias => alias.trim()).filter(Boolean),
+    linkTitle: !/^(off|no)$/i.test(field('autolink')),
+    summary: lead?.type === 'paragraph' ? plain(lead.tokens).replace(/\s+/g, ' ').trim() : '',
     text: markdown.parser(tokens).replace(/<[^>]+>|&[^;\s]+;/g, ' '),
   };
 }
@@ -48,11 +59,16 @@ function parse(path, text) {
 export class Wiki {
   pages = new Map();
   images = new Set();
+  /** Titles and aliases claimed by more than one page, which therefore link nowhere: term to pages. */
+  duplicates = new Map();
+  #terms = new Map();
+  #pattern = null;
+  #rendered = new Map();
   #stamps = new Map();
   #index = new MiniSearch({
     idField: 'path',
-    fields: ['title', 'summary', 'text'],
-    searchOptions: { boost: { title: 4, summary: 2 }, prefix: true, fuzzy: term => term.length > 3 ? 0.2 : false },
+    fields: ['title', 'aliases', 'summary', 'text'],
+    searchOptions: { boost: { title: 4, aliases: 4, summary: 2 }, prefix: true, fuzzy: term => term.length > 3 ? 0.2 : false },
   });
 
   constructor(root) {
@@ -64,22 +80,26 @@ export class Wiki {
   // shortcut: checks every file per request (about 0.1 ms each), switch to fs.watch when a wiki has thousands of pages.
   refresh() {
     const found = new Set();
-    this.images.clear();
+    const images = new Set();
+    let changed = false;
     const walk = dir => {
       for (const entry of readdirSync(join(this.root, dir), { withFileTypes: true })) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
         const path = posix.join(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (entry.isFile() && IMAGE.test(path)) this.images.add(path);
+        else if (entry.isFile() && IMAGE.test(path)) images.add(path);
         else if (entry.isFile() && PAGE.test(path)) found.add(path);
       }
     };
     walk('');
+    if (images.size !== this.images.size || [...images].some(path => !this.images.has(path))) changed = true;
+    this.images = images;
     for (const path of this.pages.keys()) {
       if (found.has(path)) continue;
       this.pages.delete(path);
       this.#stamps.delete(path);
       this.#index.discard(path);
+      changed = true;
     }
     for (const path of found) {
       const { mtimeMs, size } = statSync(join(this.root, path));
@@ -90,12 +110,36 @@ export class Wiki {
       else this.#index.add(page);
       this.pages.set(path, page);
       this.#stamps.set(path, stamp);
+      changed = true;
     }
+    if (!changed) return;
+    this.#rendered.clear();
+    this.#collectTerms();
+  }
+
+  /** Titles and aliases that become links wherever a page mentions them. */
+  #collectTerms() {
+    const owners = new Map();
+    for (const page of this.pages.values()) {
+      const terms = page.linkTitle && !this.isFolderPage(page) ? [page.title, ...page.aliases] : page.aliases;
+      for (const key of new Set(terms.map(termKey))) owners.set(key, [...owners.get(key) ?? [], page]);
+    }
+    this.duplicates = new Map([...owners].filter(([, pages]) => pages.length > 1));
+    this.#terms = new Map([...owners].filter(([, pages]) => pages.length === 1).map(([key, [page]]) => [key, page]));
+    // Longest first, so "police raid" wins over "police"; an added "s" still matches.
+    const words = [...this.#terms.keys()].sort((a, b) => b.length - a.length)
+      .map(key => key.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&').replaceAll(' ', '\\s+'));
+    this.#pattern = words.length ? new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${words.join('|')})s?(?![\\p{L}\\p{N}_-])`, 'giu') : null;
   }
 
   /** The page at a path; for a folder, its README.md or index.md. */
   pageAt(path) {
     return this.pages.get(path) ?? this.pages.get(posix.join(path, 'README.md')) ?? this.pages.get(posix.join(path, 'index.md'));
+  }
+
+  /** Whether a page is the README.md or index.md that stands for its folder. */
+  isFolderPage(page) {
+    return this.pageAt(posix.dirname(page.path)) === page;
   }
 
   /** Pages matching all words, typos allowed; pages matching any word when none has all. */
@@ -110,46 +154,86 @@ export class Wiki {
 
   linksTo(page) {
     return [...this.pages.values()]
-      .filter(p => p !== page && [...p.links].some(link => link !== null && this.pageAt(link) === page))
+      .filter(p => p !== page && this.render(p).targets.has(page))
       .sort((a, b) => a.title.localeCompare(b.title));
   }
 
-  /** HTML of a page's body and infobox values, and its headings for the table of contents. */
+  /**
+   * HTML of a page's body and infobox values, its headings for the table of contents, the links written in it,
+   * and the pages it links to, automatic links included. Kept until a file changes.
+   */
+  // shortcut: "What links here" renders every page once after each change, keep links per page when a wiki has thousands.
   render(page) {
+    if (!this.#rendered.has(page)) this.#rendered.set(page, this.#render(page));
+    return this.#rendered.get(page);
+  }
+
+  #render(page) {
     const wiki = this;
     const contents = [];
+    const links = [];
+    const targets = new Set();
     const used = new Map();
+    const linkedInSection = new Set();
+    let autolink = true;
+
+    const withoutAutolinks = write => {
+      const before = autolink;
+      autolink = false;
+      try { return write(); } finally { autolink = before; }
+    };
+    const anchor = (target, hash, text) => {
+      targets.add(target);
+      linkedInSection.add(target);
+      return `<a href="${esc(urlOf(target.path) + hash)}">${text}</a>`;
+    };
     const html = new Marked({
       renderer: {
         heading({ tokens, depth }) {
+          linkedInSection.clear();
           const text = plain(tokens);
-          // Same ids as GitHub, so links to a section work in both places.
-          const slug = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replaceAll(' ', '-');
+          const slug = slugOf(text);
           const count = used.get(slug) ?? 0;
           used.set(slug, count + 1);
           const id = count ? `${slug}-${count}` : slug;
           contents.push({ id, text, depth });
-          return `<h${depth} id="${esc(id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+          return `<h${depth} id="${esc(id)}">${withoutAutolinks(() => this.parser.parseInline(tokens))}</h${depth}>\n`;
         },
         link({ href, tokens }) {
-          const text = this.parser.parseInline(tokens);
+          const text = withoutAutolinks(() => this.parser.parseInline(tokens));
           const path = resolveLink(page.path, href);
+          const hash = href.includes('#') ? href.slice(href.indexOf('#')) : '';
           if (path === null) {
-            if (href.startsWith('#')) return `<a href="${esc(href)}">${text}</a>`;
+            if (href.startsWith('#')) {
+              links.push({ href, path: page.path, hash, target: page });
+              return `<a href="${esc(href)}">${text}</a>`;
+            }
             return /^(https?:|mailto:|\/\/)/i.test(href) ? `<a class="external" href="${esc(href)}" rel="noreferrer">${text}</a>` : text;
           }
-          const target = wiki.pageAt(path)?.path ?? (wiki.images.has(path) ? path : null);
-          const hash = href.includes('#') ? href.slice(href.indexOf('#')) : '';
-          if (target) return `<a href="${esc(urlOf(target) + hash)}">${text}</a>`;
+          const target = wiki.pageAt(path);
+          links.push({ href, path, hash, target });
+          if (target) return anchor(target, hash, text);
+          if (wiki.images.has(path)) return `<a href="${esc(urlOf(path))}">${text}</a>`;
           if (PAGE.test(path) && !path.startsWith('../')) return `<a class="new" href="${esc(urlOf(path))}" title="${esc(path)} (page does not exist)">${text}</a>`;
           return `<span class="outside" title="Not part of this wiki: ${esc(path)}">${text}</span>`;
         },
+        text(token) {
+          if (!autolink || !wiki.#pattern || token.tokens || token.escaped) return false;
+          let result = '';
+          let end = 0;
+          for (const match of token.text.matchAll(wiki.#pattern)) {
+            const key = termKey(match[0]);
+            const target = wiki.#terms.get(key) ?? wiki.#terms.get(key.slice(0, -1));
+            if (!target || target === page || linkedInSection.has(target)) continue;
+            result += defaults.text({ text: token.text.slice(end, match.index) }) + anchor(target, '', defaults.text({ text: match[0] }));
+            end = match.index + match[0].length;
+          }
+          return result + defaults.text({ text: token.text.slice(end) });
+        },
       },
     });
-    return {
-      body: html.parser(page.body),
-      fields: page.fields.map(({ name, value }) => ({ name, html: html.parseInline(value) })),
-      contents,
-    };
+    const fields = withoutAutolinks(() => page.fields.map(({ name, value }) => ({ name, html: html.parseInline(value) })));
+    linkedInSection.clear();
+    return { body: html.parser(page.body), fields, contents, links, targets };
   }
 }

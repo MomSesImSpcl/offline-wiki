@@ -24,16 +24,44 @@ Then open http://localhost:8420/. Use `--port` to choose another port, for examp
   # Bread
 
   **Type:** product
-  **Related:** [Oven](../tools/oven.md)
+  **Aliases:** loaf, sourdough
 
   A loaf made from flour. This first paragraph is the page's summary in search results.
   ```
 - **Links:** normal relative Markdown links. Links to pages that do not exist are red. Files outside the folder are shown as text with a dotted line.
+- **Automatic links:** the first mention of a page's title or aliases in each section links to that page. There is no list of link words to keep: each page names its own aliases. `**Autolink:** off` stops a page's title from linking, for everyday words; its aliases still link. Titles of folder pages never link by themselves.
 - **What links here:** every page lists the pages that link to it.
-- **Search:** finds pages by title, summary and text, also with typos and partial words. A missing page suggests similar ones.
+- **Search:** finds pages by title, aliases, summary and text, also with typos and partial words. A missing page suggests similar ones.
 - **All pages:** every page, by folder.
 
 Hidden folders and `node_modules` are skipped. Dark mode follows your system.
+
+## Commands
+
+```
+node offline-wiki/src/main.js search path/to/docs <words>
+node offline-wiki/src/main.js index path/to/docs
+node offline-wiki/src/main.js check path/to/docs
+```
+
+- **`search`** prints the best pages with their summaries, for agents and scripts.
+- **`index`** writes the list of pages, with their summaries, into every folder's `README.md` that has these two lines. Everything outside them stays as it is.
+  ```markdown
+  <!-- pages -->
+  <!-- /pages -->
+  ```
+- **`check`** reports errors: dead links, missing titles or summaries, a word claimed by two pages, pages their folder's `README.md` does not list, outdated page lists. It also gives hints on long summaries, long pages and crowded folders. The exit code is 1 only for errors, so it can run in CI.
+
+## For coding agents
+
+The [wiki skill](skills/wiki/SKILL.md) tells an agent how to read the wiki without loading all of it and how to extend it: search first, one fact on one page, summary and aliases, then `index` and `check`.
+
+- **Claude Code:** `/plugin marketplace add MomSesImSpcl/offline-wiki`, then `/plugin install offline-wiki@offline-wiki`.
+- **Other agents:** clone this repository and point the agent's rules to `skills/wiki/SKILL.md`.
+
+Name the wiki's folder in your project's `AGENTS.md` or `CLAUDE.md`, for example: "The wiki is in `docs/`. Use the `wiki` skill to read or change it."
+
+`GENERAL.md` in the wiki's folder is the page agents read for every task. It holds only facts that could lead to a wrong decision on another page if unknown.
 
 ## Security
 
@@ -41,11 +69,11 @@ The server answers only this computer, serves only the Markdown files and images
 
 ## Limits
 
-- Search does not know synonyms: "loaf" finds "Bread" only if the page says "loaf".
+- Search does not guess synonyms: "loaf" finds "Bread" only if the page says "loaf" or lists it as an alias.
 - Images load from the folder or over `https`; the latter need internet.
 - YAML front matter is not read; it shows as text.
 - Every page load checks all files for changes. That is fine for hundreds of pages, slow for many thousands.
 
 ## Develop
 
-Run the tests with `node --test`. `src/wiki.js` reads the files, `src/html.js` builds the screens, `src/server.js` serves them. Libraries are in [vendor](vendor/README.md).
+Run the tests with `node --test`. `src/wiki.js` reads the files, `src/html.js` builds the screens, `src/server.js` serves them, `src/upkeep.js` holds `index` and `check`. Libraries are in [vendor](vendor/README.md).
