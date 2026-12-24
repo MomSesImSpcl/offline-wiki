@@ -13,6 +13,9 @@ const defaults = new Renderer();
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const urlOf = path => '/' + path.split('/').map(encodeURIComponent).join('/');
 
+/** Address of the editor for a page, or for one of its sections. */
+export const editUrl = (page, section) => `/~/edit?${new URLSearchParams({ page: page.path, ...section !== undefined && { section } })}`;
+
 /** Text of inline tokens without markup. */
 const plain = tokens => tokens.map(t => t.tokens ? plain(t.tokens) : t.type === 'html' ? '' : t.type === 'br' ? ' ' : t.text ?? '').join('');
 
@@ -30,7 +33,7 @@ export function resolveLink(from, href) {
   return posix.normalize(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(from), path));
 }
 
-function parse(path, text) {
+export function parse(path, text) {
   const tokens = markdown.lexer(text.replace(/^\uFEFF/, ''));
   const heading = tokens.find(t => t.type === 'heading' && t.depth === 1);
   let body = tokens.filter(t => t !== heading);
@@ -45,8 +48,10 @@ function parse(path, text) {
   const lead = body.find(t => t.type === 'paragraph' || t.type === 'heading');
   return {
     path, body,
+    headings: tokens.filter(t => t.type === 'heading'),
     size: text.length,
-    fields: fields.filter(f => f.name.toLowerCase() !== 'autolink'),
+    fields: fields.filter(f => f.value && f.name.toLowerCase() !== 'autolink'),
+    fieldNames: fields.map(f => f.name),
     title: heading ? plain(heading.tokens) : posix.basename(path).replace(PAGE, ''),
     hasTitle: Boolean(heading),
     aliases: field('aliases').split(',').map(alias => alias.trim()).filter(Boolean),
@@ -189,7 +194,8 @@ export class Wiki {
     };
     const html = new Marked({
       renderer: {
-        heading({ tokens, depth }) {
+        heading(token) {
+          const { tokens, depth } = token;
           linkedInSection.clear();
           const text = plain(tokens);
           const slug = slugOf(text);
@@ -197,7 +203,9 @@ export class Wiki {
           used.set(slug, count + 1);
           const id = count ? `${slug}-${count}` : slug;
           contents.push({ id, text, depth });
-          return `<h${depth} id="${esc(id)}">${withoutAutolinks(() => this.parser.parseInline(tokens))}</h${depth}>\n`;
+          const section = page.headings.indexOf(token);
+          const edit = section < 0 ? '' : ` <a class="edit" href="${esc(editUrl(page, section))}" aria-label="Edit section ${esc(text)}">edit</a>`;
+          return `<h${depth} id="${esc(id)}">${withoutAutolinks(() => this.parser.parseInline(tokens))}${edit}</h${depth}>\n`;
         },
         link({ href, tokens }) {
           const text = withoutAutolinks(() => this.parser.parseInline(tokens));

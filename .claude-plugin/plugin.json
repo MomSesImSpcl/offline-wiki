@@ -1,6 +1,6 @@
 {
   "name": "offline-wiki",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shows a folder of Markdown files as a Wikipedia-style wiki, and tells agents how to read and extend it: search first, one page per topic, summaries, aliases with automatic links, generated page lists and a check.",
   "author": { "name": "MomSesImSpcl" },
   "license": "MIT",

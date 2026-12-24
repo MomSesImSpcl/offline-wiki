@@ -1,6 +1,6 @@
 # offline-wiki
 
-Shows a folder of Markdown files as a Wikipedia-style wiki in your browser. The `.md` files stay the only source: people read the wiki, coding agents read and edit the files directly.
+Shows a folder of Markdown files as a Wikipedia-style wiki in your browser. The `.md` files stay the only source: people read and edit the wiki in the browser, coding agents read and edit the files directly.
 
 It runs on your computer only, needs no internet, no `npm install` and no build step, and writes no HTML files. A changed `.md` file shows on the next page load.
 
@@ -33,6 +33,8 @@ Then open http://localhost:8420/. Use `--port` to choose another port, for examp
 - **What links here:** every page lists the pages that link to it.
 - **Search:** finds pages by title, aliases, summary and text, also with typos and partial words. A missing page suggests similar ones.
 - **All pages:** every page, by folder.
+- **Editing:** every page and every section has an `edit` link that opens its Markdown. A save changes only that text in the `.md` file and brings the page lists up to date. If someone else, such as an agent, changed the same text meanwhile, nothing is overwritten: you see both versions and decide. Changes elsewhere on the page are kept.
+- **New page:** asks for a title, shows similar pages so no topic gets two pages, then opens an editor with the header fields its neighbors use. A page needs a title and a summary.
 
 Hidden folders and `node_modules` are skipped. Dark mode follows your system.
 
@@ -65,10 +67,11 @@ Name the wiki's folder in your project's `AGENTS.md` or `CLAUDE.md`, for example
 
 ## Security
 
-The server answers only this computer, serves only the Markdown files and images of the folder, and blocks scripts inside pages.
+The server answers only this computer, serves only the Markdown files and images of the folder, and blocks scripts inside pages. It writes only Markdown files inside the folder, and only for forms sent from the wiki itself, not from other websites.
 
 ## Limits
 
+- The browser saves files and nothing more: committing them is up to you. Pages are renamed and deleted as files.
 - Search does not guess synonyms: "loaf" finds "Bread" only if the page says "loaf" or lists it as an alias.
 - Images load from the folder or over `https`; the latter need internet.
 - YAML front matter is not read; it shows as text.
@@ -76,4 +79,4 @@ The server answers only this computer, serves only the Markdown files and images
 
 ## Develop
 
-Run the tests with `node --test`. `src/wiki.js` reads the files, `src/html.js` builds the screens, `src/server.js` serves them, `src/upkeep.js` holds `index` and `check`. Libraries are in [vendor](vendor/README.md).
+Run the tests with `node --test`. `src/wiki.js` reads the files, `src/html.js` builds the screens, `src/server.js` serves them, `src/edit.js` saves changes, `src/upkeep.js` holds `index` and `check`. Libraries are in [vendor](vendor/README.md).

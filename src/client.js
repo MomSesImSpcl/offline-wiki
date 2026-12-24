@@ -1,4 +1,4 @@
-/** Shows matching pages under the search box while typing. */
+/** Shows matching pages under the search box while typing, and warns before an unsaved edit is lost. */
 const form = document.getElementById('~search');
 const list = document.getElementById('~suggestions');
 const input = form.elements.q;
@@ -17,4 +17,11 @@ input.addEventListener('input', async () => {
     return link;
   }));
 });
+
+const editor = document.querySelector('.editor[method=post]');
+let unsaved = Boolean(editor && document.querySelector('.notice')); // a save that did not go through
+editor?.addEventListener('input', () => { unsaved = true; });
+editor?.addEventListener('submit', () => { unsaved = false; });
+addEventListener('beforeunload', event => { if (unsaved) event.preventDefault(); });
+
 form.addEventListener('keydown', event => { if (event.key === 'Escape') list.replaceChildren(); });

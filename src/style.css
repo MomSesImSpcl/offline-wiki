@@ -26,12 +26,13 @@ header { display: flex; align-items: center; gap: 1.5rem; padding-block: .75rem;
 header .brand { flex: 0 0 13rem; font: 1.35rem/1.2 Georgia, 'Times New Roman', serif; color: var(--text); }
 header nav { margin-left: auto; font-size: .875rem; white-space: nowrap; }
 header nav a { margin-left: 1rem; }
-form { position: relative; flex: 0 1 34rem; display: flex; }
-input, button { font: inherit; font-size: .9rem; padding: .3rem .6rem; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-input { flex: 1; min-width: 0; border-radius: 2px 0 0 2px; }
-button { border-left: 0; border-radius: 0 2px 2px 0; background: var(--soft); font-weight: bold; cursor: pointer; }
+header form { position: relative; flex: 0 1 34rem; display: flex; }
+input, select, textarea, button { font: inherit; font-size: .9rem; padding: .3rem .6rem; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+button { background: var(--soft); font-weight: bold; cursor: pointer; }
+header input { flex: 1; min-width: 0; border-radius: 2px 0 0 2px; }
+header button { border-left: 0; border-radius: 0 2px 2px 0; }
 #\~suggestions { position: absolute; z-index: 1; inset: 100% 0 auto; background: var(--bg); box-shadow: 0 2px 6px #0005; }
-form:not(:focus-within) #\~suggestions { display: none; }
+header form:not(:focus-within) #\~suggestions { display: none; }
 #\~suggestions a { display: block; padding: .4rem .6rem; color: var(--text); font-weight: bold; }
 #\~suggestions a:is(:hover, :focus) { background: var(--soft); text-decoration: none; }
 #\~suggestions small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-weight: normal; }
@@ -70,6 +71,16 @@ img { max-width: 100%; height: auto; }
 .backlinks li { display: inline; }
 .backlinks li + li::before { content: " | "; color: var(--muted); }
 footer { margin-top: 1rem; }
+.edit { font: .84rem sans-serif; }
+.edit::before { content: "["; color: var(--muted); }
+.edit::after { content: "]"; color: var(--muted); }
+.editor label { display: block; margin: .75rem 0; font-weight: bold; font-size: .9rem; }
+.editor :is(input:not([type=hidden]), select), textarea { display: block; width: 100%; margin-top: .25rem; }
+textarea { font: .9rem/1.5 Consolas, Menlo, monospace; resize: vertical; }
+textarea[readonly] { background: var(--soft); }
+.notice { padding: .5rem .75rem; border: 1px solid var(--new); background: var(--soft); }
+.similar { padding: 0 1rem; border: 1px solid var(--line); background: var(--soft); }
+.similar h2 { margin-top: .5rem; }
 .results { list-style: none; padding: 0; }
 .results li { margin-bottom: 1.2rem; }
 .results p { margin: 0; }
@@ -78,7 +89,7 @@ footer { margin-top: 1rem; }
 @media (max-width: 50rem) {
   header { flex-wrap: wrap; gap: .75rem; }
   header .brand { flex: 1; }
-  form { order: 3; flex: 1 0 100%; }
+  header form { order: 3; flex: 1 0 100%; }
   .columns { display: block; }
   .contents { position: static; max-height: none; }
   .infobox { float: none; width: 100%; margin-left: 0; }

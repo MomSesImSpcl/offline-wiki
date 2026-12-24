@@ -27,7 +27,7 @@ test('titles and aliases link on their first mention in a section', () => {
   write('bread.md', '# Bread\n\nPut it in the baking\noven & wait. Ovens differ.\n\n## The oven\n\nA Stove, `oven`, [an oven](other.md), ovenproof, pre-oven.\n');
   const bread = body('bread.md');
   assert.match(bread, /<p>Put it in the <a href="\/oven\.md">baking\noven<\/a> &amp; wait\. Ovens differ\./);
-  assert.match(bread, /<h2 id="the-oven">The oven<\/h2>/);
+  assert.match(bread, /<h2 id="the-oven">The oven <a class="edit"/);
   assert.match(bread, /A <a href="\/oven\.md">Stove<\/a>, <code>oven<\/code>, <a class="new"[^>]*>an oven<\/a>, ovenproof, pre-oven\./);
   assert.doesNotMatch(body('oven.md'), /<a /);
   const wiki = new Wiki(root);
