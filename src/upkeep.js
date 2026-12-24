@@ -1,6 +1,7 @@
 /** Keeps a wiki in order: writes the page lists of folder pages and finds problems. */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { openFile } from './edit.js';
 import { markdown, slugOf } from './wiki.js';
 
 const START = '<!-- pages -->';
@@ -28,8 +29,7 @@ function listedPages(wiki, folder, except) {
 
 /** A folder page's file with its page list brought up to date, or null when it has no list markers. */
 function withPageList(wiki, page) {
-  const original = readFileSync(join(wiki.root, page.path), 'utf8');
-  const text = original.replaceAll('\r\n', '\n');
+  const { text, write } = openFile(join(wiki.root, page.path));
   // The parser tells real markers from ones shown in a code block.
   let offset = 0;
   let start = -1;
@@ -48,14 +48,14 @@ function withPageList(wiki, page) {
     return `- [${escapeMarkdown(p.title)}](${path})${p.summary ? `: ${escapeMarkdown(p.summary)}` : ''}`;
   });
   const updated = `${text.slice(0, start)}\n\n${list.join('\n')}\n\n${text.slice(end)}`;
-  return { changed: updated !== text, text: original.includes('\r\n') ? updated.replaceAll('\n', '\r\n') : updated };
+  return { changed: updated !== text, save: () => write(updated) };
 }
 
 /** Rewrites outdated page lists; returns the paths written. */
 export function updateLists(wiki) {
   const outdated = [...wiki.pages.values()].filter(page => wiki.isFolderPage(page))
     .map(page => ({ path: page.path, list: withPageList(wiki, page) })).filter(({ list }) => list?.changed);
-  for (const { path, list } of outdated) writeFileSync(join(wiki.root, path), list.text);
+  for (const { list } of outdated) list.save();
   return outdated.map(({ path }) => path);
 }
 

@@ -13,7 +13,7 @@ Commands, with `<wiki>` for that folder:
 node "${CLAUDE_PLUGIN_ROOT}/src/main.js" search <wiki> <words>
 node "${CLAUDE_PLUGIN_ROOT}/src/main.js" index <wiki>
 node "${CLAUDE_PLUGIN_ROOT}/src/main.js" check <wiki>
-node "${CLAUDE_PLUGIN_ROOT}/src/main.js" <wiki>          (browser view on localhost, keeps running)
+node "${CLAUDE_PLUGIN_ROOT}/src/main.js" <wiki>          (browser view and editor on localhost, keeps running)
 ```
 
 If that path does not exist, use `src/main.js` in the folder two levels above this file.
@@ -25,6 +25,8 @@ If that path does not exist, use `src/main.js` in the folder two levels above th
 3. Open only the pages you need. The summary is at the top of each page; read on only when the task needs the details. Never load whole folders.
 
 ## Extend
+
+People edit the same files in the browser. Read a page right before you change it, change only the lines you mean to, and never write back a whole page from memory.
 
 1. **Search first**, with the topic and two or three synonyms. If a page covers the topic, extend it. Create a page only for a topic of its own.
 2. **One fact, one page.** Put it on the page that owns the topic. Elsewhere, mention the topic by name instead of repeating the fact. A rule that covers many pages stays on its own page; do not restate it on the pages it covers. If the new fact contradicts a page, ask the user which one holds; do not keep both.
