@@ -1,0 +1,11 @@
+{
+  "name": "offline-wiki",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local, Wikipedia-style wiki for a folder of Markdown files.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "offline-wiki": "src/main.js" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}
